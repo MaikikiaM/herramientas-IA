@@ -176,3 +176,39 @@ SESIÓN: 27/11/2026 - TELEMETRÍA PROTOBUF EXACTA PRE-OCTUBRE Y AUDITORÍA DE OP
   - `monitor.py --all --html --no-open --no-color` y `--month --no-color`: OK (`0`). **Claude Opus** se corrige de `102.07 M` (`63.69 €`, `7` ses.) a **`36.15 M`** (`21.73 €`, `6` ses., `90.7%` caché); **Claude Sonnet** refleja `27.17 M` (`6.37 €`, `4` ses.); Mix Real acumulado `833.44 €`.
   - `verify_html_carbon.py` (`chartDataPayload` + `node --check`): `ALL CARBON HTML/JSON/JS CHECKS PASSED` (exit code `0`, sin `NaN`).
 ================================================================================
+
+================================================================================
+SESIÓN: 09/12/2026 - PRICING.JSON V2 DINÁMICO, CACHÉ INCREMENTAL (~80 MS) Y AUDITORÍA 20/20
+================================================================================
+- Prompts literales del usuario:
+  * [09/12/2026 19:07]: "en que directorio estas trabajando?"
+  * [09/12/2026 19:08]: "ultimamente, cada vez que abro el monitor, tarda facilmente 6-10 segundos en cargar. Por que?"
+  * [09/12/2026 19:09]: "No, no implementes ningun cambio"
+  * [09/12/2026 19:09]: "De primeras te comento: Si se hace en C++ o Rust no seria infinitamente mas rapido?"
+  * [09/12/2026 19:12]: "Entonces, para la velocidad actual y manteniendo el escaneo de cada conversacion hasta la fecha, harian falta mas de 3000 conversaciones para que tarde tanto como ahora? 3000?"
+  * [09/12/2026 19:13]: "Y cual es el problema para cuando salgan nuevos modelos si es en Rust/C++?"
+  * [09/12/2026 21:04]: "Y suele cambiar el formato interno?"
+  * [09/12/2026 21:05]: "Bueno, siempre que sale un nuevo modelo te tengo que avisar para que lo agregues xd"
+  * [09/12/2026 21:06]: "Pues pasalo a Rust/C++ y simplemente haz un pricing.json perfecto /goal"
+  * [09/12/2026 21:24]: "La opcion 1, pero que cada 20 veces que abra el monitor haga una pasada completa para asegurarse de que no se ha perdido nada"
+
+- Diagnóstico técnico e incidente Smart App Control:
+  - El profiling `cProfile` inicial sobre Python (`monitor.py`, 327 sesiones, 89.943 líneas JSONL) midió `10,802 s` totales (`7,037 s` en `load_conversation_telemetry` con 240.515 llamadas `_parse_pb_fields` / 5,63M `_read_pb_varint`, y `~3,44 s` en JSONL/fechas).
+  - Durante las pruebas con binarios nativos (`Rust 1.100.1` y `WinLibs GCC 16.2.0`), Windows 11 con **Smart App Control activo (`SmartAppControlState: On`)** bloqueó la ejecución de ejecutables locales sin firma (`os error 4551`: "Una directiva de Control de aplicaciones bloqueó este archivo"). Tras consultar opciones al usuario, se optó por mantener el intérprete firmado (`python.exe`) optimizado con caché incremental y pasada completa cada 20 ejecuciones.
+
+- Cambios implementados:
+  - `tools/Monitor-AI-Tokens/pricing.json`: Rediseñado a esquema v2 autodescriptivo (`_guia_rapida`, 9 modelos configurables por datos con `protobuf_enums`, `settings_keywords`, `agent_names`, `rate_schedule` por vigencias temporales —incluyendo transición promo/estándar de Carbon y Argon el 01/12/2026—, `enum_rates` para Opus/Sonnet 4.6 vs 5.5, colores CSS, badges, orden y tarjetas).
+  - `tools/Monitor-AI-Tokens/monitor.py`:
+    * Reescrito para ser 100% dirigido por `pricing.json` (`ModelRegistry` dinámica en CLI, tooltips, gráficas Chart.js vía `models_meta` y tarjetas HTML), con alerta automática de enums protobuf desconocidos sin editar código Python.
+    * Parseo protobuf en línea sin asignaciones intermedias + `parse_iso_date()` optimizado con caché por timestamp + `ThreadPoolExecutor` para escaneos en paralelo (`4,245 s` en frío vs `10,802 s` originales).
+    * Caché incremental en `~/.gemini/antigravity/cache/monitor_ai_tokens_py_v2.json` indexada por `(db_mtime_ns, db_size, tr_mtime_ns, tr_size)` y `schema_fingerprint`, bajando la ejecución habitual a **`~80 ms`**.
+    * Auditoría completa automática cada **20 ejecuciones** (`runs_since_full_scan` se incrementa de `1..19` y en la ejecución `20/20` ejecuta reescaneo total reiniciando el contador a `0`, además de `--no-cache`, `--json`, `--pricing`, `--output` y guarda explícita de rutas prohibidas).
+  - `tools/Monitor-AI-Tokens/README.md`: Documentados flags y extensión vía `pricing.json`.
+
+- Verificación (`verify_py_monitor.py`):
+  - Escaneo completo en frío (`--no-cache --html --json`): `4245 ms` (`328` sesiones, `6,121,253,031` tokens, `unknown_enums: []`).
+  - Ejecución con caché caliente (`328/328` hits): **`80 ms`**.
+  - Disparo periódico `20/20`: verificado paso `18->19` cacheado y ejecución `20` con `full_rescan_triggered=True` (`pasada periódica 20/20`, reset a `0`).
+  - HTML/JS (`reporte_consumo.html`): `models_meta=9`, `scatter_days=126`, `all_weeks=19`, `workspaces=11`, sin `NaN` y `node --check` exit `0`.
+  - Extensibilidad sin editar código: prueba con modelo sintético `Gemini 5 Xenon (Test)` en `pricing.json` detectada (`47,990,011` tokens, `42.14 €`) y renderizada en HTML sin tocar `monitor.py`.
+================================================================================

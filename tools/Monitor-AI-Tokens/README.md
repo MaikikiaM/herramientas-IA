@@ -1,6 +1,6 @@
 # 📊 Monitor de Tokens y Costes - Google AI Pro
 
-Herramienta diseñada para calcular tu consumo real de tokens en Google Antigravity y comparar la equivalencia económica con respecto a las tarifas de API comerciales (Google AI Studio / Vertex AI) frente a tu cuota fija mensual de **Google AI Pro / Google One AI Premium (21,99 €/mes)**.
+Herramienta diseñada para calcular tu consumo real de tokens en Google Antigravity y comparar la equivalencia económica con respecto a las tarifas de API comerciales frente a tu cuota fija mensual de **Google AI Pro / Google One AI Premium (21,99 €/mes)**.
 
 ---
 
@@ -11,41 +11,38 @@ Haz doble clic en:
 ```text
 ejecutar_monitor.bat
 ```
-Esto mostrará el reporte en la consola y abrirá automáticamente un **panel visual interactivo en tu navegador**.
+Esto mostrará el reporte en la consola (~0.1 s gracias a la caché incremental) y abrirá automáticamente un **panel visual interactivo en tu navegador**.
 
 ### Opción 2: Desde PowerShell / Terminal
 Abre PowerShell en esta carpeta y ejecuta:
 
 ```powershell
-# Ver el consumo del mes actual en la consola:
+# Ver todo el histórico en consola (por defecto):
 python monitor.py
 
-# Ver el consumo y además abrir el panel gráfico en el navegador:
+# Filtrar únicamente el mes en curso en consola:
+python monitor.py --month
+
+# Ver el reporte y abrir el panel HTML en el navegador:
 python monitor.py --html
 
-# Ver todo el histórico acumulado (todos los meses):
-python monitor.py --all
+# Forzar auditoría completa desde cero ignorando la caché:
+python monitor.py --no-cache
+
+# Salida en JSON estructurado (para automatizaciones):
+python monitor.py --json
 ```
 
 ---
 
-## 🔎 ¿Cómo funciona?
+## ⚡ Rendimiento, Caché e Integridad
 
-1. **Lectura centralizada:**  
-   Antigravity guarda el historial de todas las sesiones en `C:\Users\<tu-usuario>\.gemini\antigravity\brain\`.  
-   El monitor lee esos ficheros locales sin importar en qué carpeta o disco se encuentren tus proyectos (`Proyectos IA varios`, `Antigravity`, etc.).
-2. **Tokens contabilizados:**  
-   - **Input:** Tokens de contexto, archivos leídos, prompts.
-   - **Output:** Tokens generados por la IA (código, explicaciones).
-   - **Cache:** Tokens reutilizados en memoria de contexto.
-3. **Cálculo de ahorro (ROI):**  
-   Aplica las tarifas oficiales por millón de tokens de Gemini 3.8 Flash, Gemini Pro, Gemini 4 Argon y Gemini 4 Hydrogen, calcula el coste equivalente en dólares y euros, y lo compara con tu cuota fija mensual de 21,99 €.
+- **Caché incremental (`monitor_ai_tokens_py_v2.json`):** Guarda las métricas base por sesión con firma `(mtime_ns, tamaño)` de cada `.db` y `transcript.jsonl`, reescaneando únicamente las conversaciones nuevas o modificadas en paralelo (~0,08–0,25 s por ejecución habitual).
+- **Auditoría completa automática cada 20 usos:** Cada 20 ejecuciones consecutivas (o al usar `--no-cache` o cambiar mapeos en `pricing.json`), realiza una pasada completa de verificación sobre todo `~/.gemini/antigravity/` para garantizar que no falte ningún dato.
+- **Detección de enums desconocidos:** Si Antigravity introduce un modelo nuevo sin mapear todavía, el monitor muestra una alerta tanto en consola como en el HTML indicando el `enum` detectado y una sesión de ejemplo.
 
 ---
 
-## ⚙️ Personalización de tarifas
+## ⚙️ Añadir futuros modelos sin tocar código (`pricing.json`)
 
-Puedes modificar el archivo `pricing.json` en cualquier momento para:
-- Ajustar el precio mensual de tu suscripción si cambia.
-- Actualizar las tarifas de tokens por millón de Google Cloud.
-- Cambiar la tasa de cambio USD/EUR.
+Toda la definición de modelos, colores, badges, palabras clave de settings, programación de tarifas por fechas (`rate_schedule`), tarifas diferenciadas por versión (`enum_rates`) y `protobuf_enums` vive exclusivamente en `pricing.json`. Para añadir o ajustar un modelo en el futuro, basta con editar `pricing.json`: `monitor.py` invalidará la caché automáticamente al detectar cambios en el mapeo y actualizará CLI, gráficas Chart.js y tarjetas HTML al instante.
